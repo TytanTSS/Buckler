@@ -1,0 +1,116 @@
+# config.toml
+
+# Path Packet
+# 1. Checking the correctness of the Ethernet frame.
+# 2. Processing according to Ethernet Type Rules [rules.eth].
+#    2.1 Example:
+#        [rules.default]
+#        ethernet = "CONTINUE"
+#        ipv4 = "DROP"
+# 3. Verification according to the rules of the corresponding L3 Ethernet Type [RFC 7042].
+#    3.1 If the processing of rules for this Ethernet Type is not implemented,
+#        then the following will be used: [rules.default].ethernet.
+#    3.2 Example:
+#        [rules.ipv4]
+#        rules = [
+#        ["icmp", "10.0.0.0/8", "10.0.0.0/8", 0, 0, "CONTINUE"]
+#        ]
+# 4. Calculating the Rate Limit within a sliding time window.
+#    4.1 If the Rate Limit is triggered, then the network is checked for legitimacy/malware from a set of static hosts.
+
+# RULES:
+# All EtherType/Protocols entries are made in lowercase, together, without spaces, underscores, and hyphens.
+
+# Actions:
+# - PASS: Immediately skip the packet further into the network stack.
+# - DROP: Immediately drop the packet without transferring it to the host system.
+# - CONTINUE: Continue processing the package according to the following rules.
+# All non-configured protocols will be processed according
+# to the default action according to the specified level.
+
+
+# RULES.DEFAULT:
+# The default rules apply to a specific Ethernet Type/Protocol level, unless there is a separate rule.
+[rules.default]
+ethernet = "CONTINUE"
+ipv4 = "DROP"
+
+# Ethernet Types Rules
+# Handles EtherType in accordance with RFC 7042.
+# Syntax:
+# - [protocol, action]
+# - protocol: Always required.
+#   - type: string
+#   - specification: All protocols are in lowercase, without spaces or any special characters.
+# - action:
+#   - type: string
+#   - specification: Corresponds to the standard Action of this firewall
+[rules.eth]
+rules = [
+    ["ipv4", "CONTINUE"],
+    ["ipv6", "DROP"],
+    #
+]
+
+# IPv4 Protocol Rules
+# UDP/TCP support.
+# All protocols that are not implemented will follow the default action.
+# Syntax:
+# - [protocol, source_net, destination_net, source_port, destination_port, action]
+# - protocol: Always required.
+#   - type: string
+#   - specification: All protocols are in lowercase, without spaces or any special characters.
+# - source_net, destination_net:
+#   - type: string
+#   - format: <ip>/<mask>
+#   - specification: ANY - this marker indicates that it doesn't matter which network the packet is from.
+# - source_port, destination_port:
+#   - type: uint32
+#   - specification: If you specify 0, the port is not taken into account when checking. 
+# - action:
+#   - type: string
+#   - specification: Corresponds to the standard Action of this firewall
+[rules.ipv4]
+rules = [
+    ["icmp", "10.0.0.0/8", "10.0.0.0/8", 0, 0, "CONTINUE"],
+    ["tcp", "10.0.0.0/8", "10.0.0.0/8", 0, 22, "PASS"],
+    ["udp", "10.0.0.0/8", "10.0.0.0/8", 0, 22, "PASS"],
+    ["tcp", "!10.0.0.0/8", "10.0.0.0/8", 0, 0, "DROP"],
+    ["udp", "!10.0.0.0/8", "10.0.0.0/8", 0, 0, "DROP"],
+    ["tcp", "10.0.0.0/8", "10.0.0.0/8", 0, 0, "PASS"],
+    ["udp", "10.0.0.0/8", "10.0.0.0/8", 0, 0, "PASS"],
+    ["tcp", "ANY", "ANY", 53, 0, "PASS"],
+    ["udp", "ANY", "ANY", 53, 0, "PASS"],
+
+
+    ["tcp", "ANY", "ANY", 0, 443, "CONTINUE"],
+    ["tcp", "ANY", "ANY", 0, 80, "CONTINUE"],
+
+    #
+]
+
+# Rate Limit
+# If you do not configure rate_limit or set packet_count = 0,
+# this rate_limit will not be processed.
+# The period is specified in seconds for which the number
+# of packets specified in packet_count should arrive.
+[rate_limit.source]
+packet_count = 1000
+period = 100
+
+[rate_limit.destination]
+packet_count = 1000
+period = 100
+
+[rate_limit.instance]
+packet_count = 1000
+period = 100
+
+# Filtering by known or malicious hosts lists
+# 0 - Filter disabled
+# 1 - Filter enabled
+# Known Mode - Skip only packets entering known non-malicious subnets
+# Malicious Mode - Drop all packets entering malicious networks
+[stateless_hosts_filter]
+known_mode = 1
+malicious_mode = 0
